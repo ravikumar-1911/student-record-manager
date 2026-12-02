@@ -149,7 +149,6 @@ def show_menu() -> None:
     print("5. Delete student")
     print("6. Class statistics")
     print("7. Export to CSV")
-    print("8. Load sample data")
     print("0. Exit")
 
 
@@ -177,14 +176,11 @@ def run_cli(db_path: str = db.DB_FILE) -> None:
             show_stats(db_path)
         elif choice == "7":
             export_csv(db_path)
-        elif choice == "8":
-            count = db.add_sample_data(db_path)
-            print(f"Loaded {count} sample record(s).")
         elif choice == "0":
             print("Bye!")
             break
         else:
-            print("Pick a valid option (0-8).")
+            print("Pick a valid option (0-7).")
 
 
 if __name__ == "__main__":

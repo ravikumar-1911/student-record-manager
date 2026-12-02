@@ -8,7 +8,6 @@ A Student Record Management mini-project in Python with both an animated Flask w
 - Sort by roll number, name, marks, or course, plus grade filter pills in the web UI
 - Live class statistics (total students, average, highest/lowest score, toppers)
 - Export records to CSV
-- Load sample records with one click (or option `8` in CLI)
 
 ## Files
 - `app.py` - Flask web server and JSON API

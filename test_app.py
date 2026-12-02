@@ -67,7 +67,14 @@ class TestDatabase(unittest.TestCase):
         self.assertIsNone(db.get_student("CS101", self.db_path))
 
     def test_search_stats_and_csv(self):
-        db.add_sample_data(self.db_path)
+        for s in [
+            Student("CS101", "Aarav Sharma", 20, "Computer Science", 91.5, "aarav@college.edu"),
+            Student("CS102", "Priya Nair", 21, "Computer Science", 86.0, "priya@college.edu"),
+            Student("EC201", "Rohan Verma", 20, "Electronics", 74.5, "rohan@college.edu"),
+            Student("ME301", "Ananya Iyer", 22, "Mechanical", 88.0, "ananya@college.edu"),
+            Student("CS103", "Kabir Patel", 19, "Computer Science", 62.0, "kabir@college.edu"),
+        ]:
+            db.add_student(s, self.db_path)
 
         by_marks = db.get_all_students("marks", self.db_path)
         self.assertEqual(by_marks[0].roll_no, "CS101")
@@ -126,10 +133,6 @@ class TestWebAPI(unittest.TestCase):
         with self.client.get("/static/app.js") as js:
             self.assertEqual(js.status_code, 200)
 
-        sample = self.client.post("/api/sample")
-        self.assertEqual(sample.status_code, 200)
-        self.assertEqual(sample.get_json()["added"], 5)
-
         created = self.client.post(
             "/api/students",
             json={
@@ -147,7 +150,7 @@ class TestWebAPI(unittest.TestCase):
         listed = self.client.get("/api/students?sort=marks")
         self.assertEqual(listed.status_code, 200)
         payload = listed.get_json()
-        self.assertEqual(len(payload["students"]), 6)
+        self.assertEqual(len(payload["students"]), 1)
         self.assertEqual(payload["stats"]["highest"], 93.5)
 
         updated = self.client.put("/api/students/CS500", json={"marks": 76.0})
@@ -162,7 +165,7 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(deleted.status_code, 200)
 
         after = self.client.get("/api/students")
-        self.assertEqual(after.get_json()["stats"]["total"], 5)
+        self.assertEqual(after.get_json()["stats"]["total"], 0)
 
 
 if __name__ == "__main__":

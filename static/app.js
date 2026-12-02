@@ -19,7 +19,7 @@ const els = {
   tbody: document.getElementById("studentTableBody"),
   emptyState: document.getElementById("emptyState"),
   addBtn: document.getElementById("addBtn"),
-  sampleBtn: document.getElementById("sampleBtn"),
+  exportBtn: document.getElementById("exportBtn"),
   studentModal: document.getElementById("studentModal"),
   modalTitle: document.getElementById("modalTitle"),
   studentForm: document.getElementById("studentForm"),
@@ -168,11 +168,115 @@ function renderTable() {
   });
 }
 
+const STATIC_STORAGE_KEY = "student_records_v1";
+
+function calcGrade(marks) {
+  if (marks >= 90) return "A+";
+  if (marks >= 80) return "A";
+  if (marks >= 70) return "B";
+  if (marks >= 60) return "C";
+  if (marks >= 50) return "D";
+  return "F";
+}
+
+function readLocalRecords() {
+  try {
+    return JSON.parse(localStorage.getItem(STATIC_STORAGE_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalRecords(records) {
+  localStorage.setItem(STATIC_STORAGE_KEY, JSON.stringify(records));
+}
+
+function validateAndBuildStudent(payload, existingRoll = null) {
+  const roll = (existingRoll || payload.roll_no || "").trim().toUpperCase();
+  const name = (payload.name || "").trim().replace(/\s+/g, " ");
+  const course = (payload.course || "").trim().replace(/\s+/g, " ");
+  const email = (payload.email || "").trim();
+  const age = Number(payload.age);
+  const marks = Number(payload.marks);
+
+  if (!roll) throw new Error("Roll number is required.");
+  if (!name) throw new Error("Name is required.");
+  if (!Number.isInteger(age) || age < 5 || age > 100) {
+    throw new Error("Age must be a whole number between 5 and 100.");
+  }
+  if (!course) throw new Error("Course is required.");
+  if (Number.isNaN(marks) || marks < 0 || marks > 100) {
+    throw new Error("Marks must be between 0 and 100.");
+  }
+  if (email && (!email.includes("@") || !email.split("@").pop().includes("."))) {
+    throw new Error("Please enter a valid email address.");
+  }
+
+  const roundedMarks = Math.round(marks * 100) / 100;
+  return {
+    roll_no: roll,
+    name,
+    age,
+    course,
+    marks: roundedMarks,
+    grade: calcGrade(roundedMarks),
+    email,
+  };
+}
+
+function buildLocalStats(records) {
+  if (records.length === 0) {
+    return { total: 0, average: 0, highest: 0, lowest: 0, toppers: [] };
+  }
+  const marksList = records.map((s) => s.marks);
+  const highest = Math.max(...marksList);
+  const lowest = Math.min(...marksList);
+  const avg = marksList.reduce((acc, m) => acc + m, 0) / records.length;
+  return {
+    total: records.length,
+    average: Math.round(avg * 100) / 100,
+    highest: Math.round(highest * 100) / 100,
+    lowest: Math.round(lowest * 100) / 100,
+    toppers: records.filter((s) => s.marks === highest),
+  };
+}
+
+function sortRecords(records, sortBy) {
+  const copy = [...records];
+  if (sortBy === "name") {
+    copy.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  } else if (sortBy === "marks") {
+    copy.sort((a, b) => b.marks - a.marks);
+  } else if (sortBy === "course") {
+    copy.sort((a, b) => a.course.toLowerCase().localeCompare(b.course.toLowerCase()) || a.roll_no.localeCompare(b.roll_no));
+  } else {
+    copy.sort((a, b) => a.roll_no.localeCompare(b.roll_no));
+  }
+  return copy;
+}
+
 async function fetchStudents() {
-  const params = new URLSearchParams({
-    q: els.searchInput.value.trim(),
-    sort: els.sortSelect.value,
-  });
+  const q = els.searchInput.value.trim();
+  const sort = els.sortSelect.value;
+
+  if (window.STATIC_MODE) {
+    const all = readLocalRecords();
+    const term = q.toLowerCase();
+    const matched = term
+      ? all.filter(
+          (s) =>
+            s.roll_no.toLowerCase().includes(term) ||
+            s.name.toLowerCase().includes(term) ||
+            s.course.toLowerCase().includes(term)
+        )
+      : all;
+    state.students = sortRecords(matched, sort);
+    updateStats(buildLocalStats(all));
+    renderTable();
+    return;
+  }
+
+  const params = new URLSearchParams({ q, sort });
   try {
     const res = await fetch(`/api/students?${params.toString()}`);
     const data = await res.json();
@@ -243,6 +347,33 @@ els.studentForm.addEventListener("submit", async (e) => {
   };
 
   const isEdit = Boolean(state.editingRoll);
+
+  if (window.STATIC_MODE) {
+    try {
+      const student = validateAndBuildStudent(payload, state.editingRoll);
+      const records = readLocalRecords();
+      if (isEdit) {
+        const idx = records.findIndex((s) => s.roll_no === student.roll_no);
+        if (idx === -1) throw new Error(`Student '${student.roll_no}' not found.`);
+        records[idx] = student;
+      } else {
+        if (records.some((s) => s.roll_no === student.roll_no)) {
+          throw new Error(`Roll number ${student.roll_no} already exists.`);
+        }
+        records.push(student);
+      }
+      writeLocalRecords(records);
+      state.highlightRoll = student.roll_no;
+      hideModal(els.studentModal);
+      showToast(isEdit ? `Updated ${student.roll_no}` : `Added ${student.name}`);
+      await fetchStudents();
+    } catch (err) {
+      els.formError.textContent = err.message || "Something went wrong.";
+      els.formError.classList.remove("hidden");
+    }
+    return;
+  }
+
   const url = isEdit
     ? `/api/students/${encodeURIComponent(state.editingRoll)}`
     : "/api/students";
@@ -277,6 +408,15 @@ els.confirmDeleteBtn.addEventListener("click", async () => {
   const row = els.tbody.querySelector(`tr[data-roll="${CSS.escape(roll)}"]`);
   if (row) row.classList.add("row-removing");
 
+  if (window.STATIC_MODE) {
+    const records = readLocalRecords().filter((s) => s.roll_no !== roll);
+    writeLocalRecords(records);
+    hideModal(els.deleteModal);
+    showToast(`Deleted ${roll}`);
+    setTimeout(fetchStudents, 180);
+    return;
+  }
+
   try {
     const res = await fetch(`/api/students/${encodeURIComponent(roll)}`, {
       method: "DELETE",
@@ -295,22 +435,24 @@ els.confirmDeleteBtn.addEventListener("click", async () => {
   }
 });
 
-els.sampleBtn.addEventListener("click", async () => {
-  els.sampleBtn.classList.add("is-loading");
-  try {
-    const res = await fetch("/api/sample", { method: "POST" });
-    const data = await res.json();
-    showToast(
-      data.added > 0
-        ? `Loaded ${data.added} sample record(s)`
-        : "Sample records already exist"
-    );
-    await fetchStudents();
-  } catch {
-    showToast("Could not load sample data", true);
-  } finally {
-    els.sampleBtn.classList.remove("is-loading");
-  }
+els.exportBtn.addEventListener("click", (e) => {
+  if (!window.STATIC_MODE) return;
+  e.preventDefault();
+  const records = sortRecords(readLocalRecords(), "roll");
+  const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [
+    ["Roll No", "Name", "Age", "Course", "Marks", "Grade", "Email"].map(csvCell).join(","),
+    ...records.map((s) =>
+      [s.roll_no, s.name, s.age, s.course, s.marks, s.grade, s.email].map(csvCell).join(",")
+    ),
+  ];
+  const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "students.csv";
+  link.click();
+  URL.revokeObjectURL(url);
 });
 
 let searchTimer = null;

@@ -143,13 +143,6 @@ def remove_student(roll_no: str):
     return jsonify({"deleted": roll_no.strip().upper()})
 
 
-@app.route("/api/sample", methods=["POST"])
-def load_sample_data():
-    db_path = get_db_path()
-    added = db.add_sample_data(db_path)
-    return jsonify({"added": added})
-
-
 @app.route("/api/export", methods=["GET"])
 def export_csv():
     db_path = get_db_path()

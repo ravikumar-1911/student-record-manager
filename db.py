@@ -148,21 +148,3 @@ def export_to_csv(filename: str, db_path: str = DB_FILE) -> int:
         for s in students:
             writer.writerow([s.roll_no, s.name, s.age, s.course, s.marks, s.grade, s.email])
     return len(students)
-
-
-def add_sample_data(db_path: str = DB_FILE) -> int:
-    sample_list = [
-        Student("CS101", "Aarav Sharma", 20, "Computer Science", 91.5, "aarav.sharma@college.edu"),
-        Student("CS102", "Priya Nair", 21, "Computer Science", 86.0, "priya.nair@college.edu"),
-        Student("EC201", "Rohan Verma", 20, "Electronics", 74.5, "rohan.v@college.edu"),
-        Student("ME301", "Ananya Iyer", 22, "Mechanical", 88.0, "ananya@college.edu"),
-        Student("CS103", "Kabir Patel", 19, "Computer Science", 62.0, "kabir.p@college.edu"),
-    ]
-    added = 0
-    for s in sample_list:
-        try:
-            add_student(s, db_path)
-            added += 1
-        except ValueError:
-            pass
-    return added
